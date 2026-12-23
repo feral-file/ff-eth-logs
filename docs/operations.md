@@ -181,7 +181,7 @@ The indexer keeps working during the rebuild only if its routing client falls ba
 
 The service is deployed by ff-deploy (push the config and image bump to `main` in one commit):
 
-- **Image** `registry.digitalocean.com/feral-file/apps:ff-eth-logs-<tag>` (built from `tools/docker/Dockerfile` by the `Build Image` workflow); the container starts the binary with `-config /app/config.yaml`. The image also carries `db/` at `/app/db`.
+- **Image** `registry.digitalocean.com/feral-file/apps:ff-eth-logs-<tag>@sha256:<digest>` (copy both from the build summary; built from `tools/docker/Dockerfile` by the `Build Image` workflow); the container starts the binary with `-config /app/config.yaml`. The image also carries `db/` at `/app/db`.
 - **Config** rendered to the host and mounted at `/app/config.yaml`; every key of `config.yaml.sample` is rendered, secrets included (the file is `0400`, owned by the container user).
 - **Secrets** (ff-deploy vault, `make vault-edit APP=eth_logs`): the Chainstack WebSocket URL with its key — the same endpoint the indexer uses — and the database password.
 - **Schema**: on every deploy the role extracts `/app/db/init_pg_db.sql` from the pinned image and applies it with `psql -v ON_ERROR_STOP=1` (idempotent) after PostgreSQL is ready and before the service container is recreated. A schema change therefore ships in the same image as the code that needs it; if it touches `eth_logs` indexes, stop ingestion for the deploy.
