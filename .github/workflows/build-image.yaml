@@ -21,6 +21,7 @@ jobs:
   build-and-push:
     name: Build and push image
     runs-on: ubuntu-latest
+    environment: production
     timeout-minutes: 30
 
     steps:
@@ -61,6 +62,7 @@ jobs:
             type=raw,value=${{ steps.determine-tag.outputs.tag }}
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -81,4 +83,4 @@ jobs:
         run: |
           echo "## Built image" >> "${GITHUB_STEP_SUMMARY}"
           echo "" >> "${GITHUB_STEP_SUMMARY}"
-          echo "- \`${DOCR_REGISTRY}/${DOCR_REPOSITORY}:${{ steps.determine-tag.outputs.tag }}\`" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- \`${DOCR_REGISTRY}/${DOCR_REPOSITORY}:${{ steps.determine-tag.outputs.tag }}@${{ steps.build.outputs.digest }}\`" >> "${GITHUB_STEP_SUMMARY}"
