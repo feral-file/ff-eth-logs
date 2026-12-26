@@ -34,9 +34,9 @@ make setup
 make quickstart
 ```
 
-This starts **PostgreSQL** (host port `5433`, schema from `db/init_pg_db.sql`) and **ff-eth-logs** (JSON-RPC on `http://localhost:8545`). A fresh warehouse is empty and starts ingesting at the chain head, so this is a **tail-only, disposable** setup: it serves only the blocks it has followed (`coverage_start` in `/health`) and refuses history below them. Its coverage sits far above the export's end, so it cannot later be extended with the historical backfill — every backfill stage refuses such a warehouse up front (`the export covers blocks … but the warehouse already publishes …`). For a warehouse with history, load the export **before** starting ingestion: `make up-infra`, then `make backfill DIR=/data/v1`, then `make up-app` ([docs/operations.md](docs/operations.md) §1); to convert a Quick Start database, recreate it first (`make clean`).
+This starts **PostgreSQL** (host port `5433`, schema from `db/init_pg_db.sql`) and **ff-eth-logs** (JSON-RPC on `http://localhost:8545`). A fresh warehouse is empty and starts ingesting at the chain head, so this is a **tail-only, disposable** setup: it serves only the blocks it has followed (`coverage_start` in `/health`) and refuses history below them. Its coverage sits far above the export's end, so it cannot later be extended with the historical backfill — every backfill stage refuses such a warehouse up front (`the export covers blocks … but the warehouse already publishes …`). For a warehouse with history, load the export **before** starting ingestion: `make up-infra`, then `make backfill DIR=/data/v2`, then `make up-app` ([docs/operations.md](docs/operations.md) §1); to convert a Quick Start database, recreate it first (`make clean`).
 
-**Configuration**: YAML config file plus `FF_ETH_LOGS_*` environment variables; environment values override the file. See [DEVELOPMENT.md](DEVELOPMENT.md).
+**Configuration**: YAML config file plus `FF_ETH_LOGS_*` environment variables; environment values override the file (see `cmd/ff-eth-logs/config.yaml.sample` and `internal/config`).
 
 ### Local Development
 
@@ -47,7 +47,7 @@ make up-infra
 go run ./cmd/ff-eth-logs -config cmd/ff-eth-logs/config.yaml.sample
 ```
 
-The sample config and `config/.env` point at port `5432`; when the database is the compose container put `FF_ETH_LOGS_DATABASE_PORT=5433` in `config/.env.local` (the env files override the shell, see [DEVELOPMENT.md](DEVELOPMENT.md)).
+The sample config and `config/.env` point at port `5432`; when the database is the compose container put `FF_ETH_LOGS_DATABASE_PORT=5433` in `config/.env.local` (the env files override the shell).
 
 ## JSON-RPC surface
 
@@ -70,16 +70,10 @@ Full contract: [docs/api_design.md](docs/api_design.md).
 
 ## Documentation
 
-- **[Agent Guide](AGENTS.md)** - Repository workflow, canonical verification, and PR/review contract
-- **[Business Requirements](docs/business_requirements.md)** - Why the warehouse exists, who consumes it, scope and success criteria
-- **[Constraints](docs/constraints.md)** - Data, compatibility, operational and security guardrails
+- **[Agent Guide](AGENTS.md)** - Repository contract, non-negotiable boundaries, verification (`make check`), and PR conventions
 - **[API Design Rules](docs/api_design.md)** - The JSON-RPC surface and the `eth_getLogs` parity contract
-- **[Architecture](docs/architecture.md)** - Components, tail ingestion, serving path, backfill, data flow
-- **[Database Schema](docs/schema.md)** - Tables, partitions, indexes, size model, migrations
-- **[Operations](docs/operations.md)** - First deployment, backfill, reorg and catch-up runbooks, monitoring, deployment
-- **[BigQuery probe 2026-08](docs/probe_2026-08.md)** - The cost probe, export layout, Parquet schema and the re-runnable extract script
-- **[Development Guide](DEVELOPMENT.md)** - Local stack, configuration, running, testing, debugging
-- **[Contributing Guide](CONTRIBUTING.md)** - Setup, linting, testing, and PR process
+- **[Operations](docs/operations.md)** - First deployment, backfill, reorg and catch-up runbooks, monitoring, deployment, and BigQuery re-export
+- **[BigQuery Extract](tools/export/warehouse_extract.sql)** & **[Manifest Builder](tools/export/make_manifest.py)** - Re-runnable BigQuery export script and source-derived `manifest.json` generator
 
 ## Components
 

@@ -17,7 +17,7 @@
 //     (ff-indexer-v2 adapters.GenericAdapter.OwnerQuerySpecs). The indexer
 //     probes for it before routing to a warehouse (ff-indexer-v2 #144).
 //
-// The BigQuery backfill (docs/probe_2026-08.md) applied exactly these rules,
+// The BigQuery backfill (tools/export/warehouse_extract.sql) applied exactly these rules,
 // so tail ingestion must too — otherwise the served set would depend on how
 // a block reached the warehouse.
 package eventset
@@ -129,7 +129,7 @@ func IsCryptoPunksSignature(topic0 common.Hash) bool {
 // and CryptoPunks-signature events from unrelated contracts. None of those is
 // consumable by the indexer, and the backfill excluded them, so they are
 // dropped here. Constraints: keep this in lock-step with the BigQuery extract
-// WHERE clause in docs/probe_2026-08.md; any drift changes served results.
+// WHERE clause in tools/export/warehouse_extract.sql; any drift changes served results.
 //
 // One deliberate difference from the indexer: 4-topic TransferBatch logs are
 // stored although the indexer's ERC-1155 adapter skips them at parse time —
