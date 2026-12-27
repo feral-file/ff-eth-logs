@@ -2,7 +2,7 @@
 -- Source of truth for a fresh database and for integration tests. Every
 -- migration under db/migrations/ must be mirrored here.
 --
--- Design (docs/schema.md): bytea everywhere (hex text would double every
+-- Design: bytea everywhere (hex text would double every
 -- column), block hash and timestamp stored once per block in eth_blocks and
 -- joined on read, eth_logs range-partitioned per 1,000,000 blocks — the same
 -- boundaries as the BigQuery export directories the backfill loads.

@@ -47,7 +47,7 @@ The copy (≈ 16 GB) is only needed for the load; it is the disaster-recovery so
   SELECT COUNT(*) AS rows FROM `indexer-eth-logs.eth_warehouse.logs`;
   SELECT MIN(number) AS first, MAX(number) AS last, COUNT(*) AS rows FROM `bigquery-public-data.crypto_ethereum.blocks` WHERE number <= 25864358;
   ```
-  `blocks.last` is the export's **`export_end`** — the single block captured at the start of the extract script that bounds the logs materialization and the blocks export alike (see [docs/probe_2026-08.md](probe_2026-08.md)); for `v2` it is 25,864,358, the dataset head at materialization. Never derive it from the blocks export itself: the live blocks table can advance between the two steps, and `backfill blocks` trims what it loads to the manifest interval precisely so that a longer blocks export cannot widen coverage past the logs extract. Every partition from `first/1000000` to `last/1000000` must have an entry, zero for the empty ones.
+  `blocks.last` is the export's **`export_end`** — the single block captured at the start of the extract script that bounds the logs materialization and the blocks export alike (see [`tools/export/warehouse_extract.sql`](../tools/export/warehouse_extract.sql)); for `v2` it is 25,864,358, the dataset head at materialization. Never derive it from the blocks export itself: the live blocks table can advance between the two steps, and `backfill blocks` trims what it loads to the manifest interval precisely so that a longer blocks export cannot widen coverage past the logs extract. Every partition from `first/1000000` to `last/1000000` must have an entry, zero for the empty ones.
 - `files` comes from the objects as GCS stores them: `gcloud storage ls --json -r 'gs://eth-logs/eth-log-warehouse/v2/**'` yields `size` and `md5Hash` (base64) per object (`--json`; the older `--format=json` flag was removed from the SDK); the key is the object path relative to the export root.
 
 Assembly is scripted: [`tools/export/make_manifest.py`](../tools/export/make_manifest.py) builds `manifest.json` from those inputs (its docstring carries the exact `bq`/`gcloud` commands); upload it next to the export so every copy carries it, and never edit it on the loading host. **`v2` has its manifest**: `gs://eth-logs/eth-log-warehouse/v2/manifest.json` (uploaded 2026-08-31; 26 partitions `000`–`025`, 402,634,739 logs, blocks 0–25,864,358, 5,626 parquet files / 16.13 GB), so the `cp -r` above brings it along. Superseded prefixes are deleted once their successor is loaded and verified in production (`v0-rehearsal` and `v1` were pruned on 2026-08-31): the bucket holds exactly one live prefix — the disaster-recovery source, ~$0.40/month at Standard class.
@@ -60,7 +60,7 @@ The backfill goes into an **empty** warehouse, before the service ever ingests. 
 With the service **not running** (or `ethereum.ingestion_enabled=false`) on the empty warehouse:
 
 ```bash
-ff-eth-logs backfill -config /app/config.yaml -dir ./data/v1
+ff-eth-logs backfill -config /app/config.yaml -dir ./data/v2
 ```
 
 Stages run in order and are each idempotent (`-stage prepare|logs|blocks|finish` runs one):
@@ -85,7 +85,7 @@ A failed stage rolls its transaction back; re-run the same command and it resume
 
 ### 1.4 Start serving and let the tail catch up
 
-Start `serve`. Ingestion resumes at cursor + 1 = **25,842,830** and logs `Ethereum ingestion catching up to head` with `blocks` = the gap. The gap is bounded by `ethereum.max_catchup_blocks` (default 50,000 ≈ 7 days at ~7,200 blocks/day): **if the export is older than that at first start, raise `ethereum.max_catchup_blocks` above the gap for the first run** (the process otherwise exits with `ingestion catch-up exceeds max_catchup_blocks`), then set it back. `ethereum.confirmation_blocks` must stay below it. The catch-up walks 10-block batches, committing each; the plan estimated ~80 min for a 14k-block gap — measure and record it.
+Start `serve`. Ingestion resumes at cursor + 1 (for `v2`, **25,864,359**) and logs `Ethereum ingestion catching up to head` with `blocks` = the gap. The gap is bounded by `ethereum.max_catchup_blocks` (default 50,000 ≈ 7 days at ~7,200 blocks/day): **if the export is older than that at first start, raise `ethereum.max_catchup_blocks` above the gap for the first run** (the process otherwise exits with `ingestion catch-up exceeds max_catchup_blocks`), then set it back. `ethereum.confirmation_blocks` must stay below it. The catch-up walks 10-block batches, committing each; the plan estimated ~80 min for a 14k-block gap — measure and record it.
 
 ### 1.5 Verify
 
@@ -135,7 +135,7 @@ The gap from the cursor to the tip exceeds the bound; the bound exists so a stal
 
 The stages are idempotent, so the same command resumes after a failure. Each stage verifies its files against `manifest.json` before reading a row and records, per unit (`logs/part=NNN`, `blocks`), the fingerprint of the manifest entries it loaded from (`backfill_units`). To load a corrected export: copy the new files and their new manifest over the old ones and rerun `-stage logs` / `-stage blocks` — every unit whose fingerprint changed is cleared and reloaded, unchanged units are skipped, and `finish` refuses to publish while any unit in the interval was loaded from a different manifest than the one present (`… was loaded from a different export than manifest.json describes … rerun its stage`). No manual `TRUNCATE` is needed. A corrected reload also sets the durable `warehouse_state.maintenance` flag before it touches published coverage: if the run is interrupted between partitions, reads keep returning the maintenance scope error (and `/health` `503 {"status":"maintenance"}`) with no process running, until the remaining stages and `finish` complete — `finish` clears the flag after verifying every unit.
 
-`finish` trusts only `manifest.json`, which is written from the export's *source* (BigQuery row counts, GCS checksums), never from the copy: a partial export (the one-day `v0-rehearsal` prefix has no manifest and is refused) or a truncated copy cannot match it. Only an export with a manifest — `v1`, or a full re-export with a freshly generated manifest — is a valid input.
+`finish` trusts only `manifest.json`, which is written from the export's *source* (BigQuery row counts, GCS checksums), never from the copy: a partial export (the one-day `v0-rehearsal` prefix has no manifest and is refused) or a truncated copy cannot match it. Only an export with a manifest — `v2`, or a full re-export with a freshly generated manifest — is a valid input.
 
 Never run `backfill` while ingestion is writing: `finish` verifies the database against the manifest and publishes the manifest's interval, which a concurrent writer would invalidate mid-check, and `prepare` would drop the indexes the API is serving from.
 
@@ -144,7 +144,7 @@ On start, ingestion verifies the provider with `eth_chainId`; a mismatch (`provi
 ## 5. Rebuilding from scratch
 
 1. Stop the service; drop and recreate the database; apply `db/init_pg_db.sql`.
-2. Fresh copy from `gs://eth-logs/eth-log-warehouse/v1` (or a newer prefix from a re-export, section 9).
+2. Fresh copy from `gs://eth-logs/eth-log-warehouse/v2` (or a newer prefix from a re-export, section 9).
 3. `backfill -dir …`, then `serve` with `ethereum.max_catchup_blocks` sized for the export's age (section 1.4).
 
 The indexer keeps working during the rebuild only if its routing client falls back to the vendor on `out of warehouse scope: warehouse is empty` and on a head far behind the tip; plan the rebuild accordingly.
@@ -251,21 +251,21 @@ Run the backfill as a **one-off container with the service stopped**, never `doc
 
 ```bash
 docker compose stop ff-eth-logs                       # the writer lock refuses a backfill against a live ingestion anyway
-docker compose run --rm ff-eth-logs backfill -config config.yaml -dir /data/v1
+docker compose run --rm ff-eth-logs backfill -config config.yaml -dir /data/v2
 docker compose start ff-eth-logs                      # resumes at the published head + 1
 ```
 
-`make backfill DIR=/data/v1` does the same against the dev compose stack. While the backfill runs, API reads — including on an API-only replica (`ethereum.ingestion_enabled=false`) sharing the database — are refused with `out of warehouse scope: warehouse is under maintenance (a backfill is reloading it); ask a node` and `/health` returns `503 {"status":"maintenance"}`: the backfill holds the maintenance lock exclusively and every read snapshot takes it shared. The stages take the warehouse writer lock (`ingest`/`backfill` are mutually exclusive: `another writer holds the warehouse (serve ingestion or a backfill stage is running)`), operate only inside the manifest's block interval — rows the tail wrote above the export end are neither counted, deleted nor verified — and `finish` merges its verified interval into the existing coverage rather than lowering a head the tail has moved past.
+`make backfill DIR=/data/v2` does the same against the dev compose stack. While the backfill runs, API reads — including on an API-only replica (`ethereum.ingestion_enabled=false`) sharing the database — are refused with `out of warehouse scope: warehouse is under maintenance (a backfill is reloading it); ask a node` and `/health` returns `503 {"status":"maintenance"}`: the backfill holds the maintenance lock exclusively and every read snapshot takes it shared. The stages take the warehouse writer lock (`ingest`/`backfill` are mutually exclusive: `another writer holds the warehouse (serve ingestion or a backfill stage is running)`), operate only inside the manifest's block interval — rows the tail wrote above the export end are neither counted, deleted nor verified — and `finish` merges its verified interval into the existing coverage rather than lowering a head the tail has moved past.
 
 ## 9. Re-exporting from BigQuery
 
-When history must be regenerated (a new signature or shape rule, a corrupt export, or simply a fresher starting point), re-run `warehouse_extract.sql` — the full script and its rationale are in [probe_2026-08.md](probe_2026-08.md):
+When history must be regenerated (a new signature or shape rule, a corrupt export, or simply a fresher starting point), re-run [`tools/export/warehouse_extract.sql`](../tools/export/warehouse_extract.sql):
 
 **Amendment 2026-08-30 — CryptoPunks internal `Transfer`.** The extract now also keeps every `Transfer`-signature log emitted by the CryptoPunks contract (3 topics; `eventset.Keep` does the same for the tail). The v1 export and any warehouse loaded from it lack those rows for the history below the tail switch-over, and the indexer refuses to route to such a warehouse — its startup probe asks block 3,919,706 for that log (ff-indexer-v2 #144). Bringing an existing warehouse up to date is a re-export with the amended `WHERE` clause (≈ $15–21, 2 minutes) and a full reload (`backfill` through `prepare`, `logs`, `blocks` and `finish` with its index rebuilds — **4 h 03 m measured** for the full history, see the durations table in §1; a partial reload of only the affected partitions still needs the `blocks` and `finish` stages); during the reload the API answers `warehouse is under maintenance` and the indexer falls through to the vendor, by design.
 
 - One BigQuery script, one pass over `bigquery-public-data.crypto_ethereum.logs` (7.4 B rows): materialise the shaped set into `indexer-eth-logs.eth_warehouse.logs`, export `logs/part=NNN/` and `blocks/` to a new prefix under `gs://eth-logs/eth-log-warehouse/`, compute the sizing stats.
 - Cost and time of the 2026-08-28 run: **134 s**, 3,622 GB billed ≈ **$20.6 list, ≈ $14 after the free TiB**; set "Maximum bytes billed" to 4 TB as a hard stop before running.
-- Change the `bucket` DECLARE to a new version prefix (`v2`, …) rather than overwriting `v1`; keep the shape rules in the `WHERE` clause identical to `eventset.Keep`, or change both in the same PR.
+- Change the `export_version` DECLARE in `tools/export/warehouse_extract.sql` to a new version prefix (`v3`, …) rather than overwriting `v2`; keep the shape rules in the `WHERE` clause identical to `eventset.Keep`, or change both in the same PR.
 - Verify with the external-table round-trip (row count and distinct `(block_number, log_index)` equal) before loading.
 - Generate and upload the new prefix's `manifest.json` with [`tools/export/make_manifest.py`](../tools/export/make_manifest.py) (inputs and upload command in its docstring; `export_end` is the value the extract script SELECTs at the end).
 - Once the new prefix is loaded and verified in production, delete the superseded one — the bucket keeps exactly one live prefix, the disaster-recovery source (§1.2).

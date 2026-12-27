@@ -6,7 +6,7 @@ Rules for the FF Eth Logs JSON-RPC surface. The normative contract is the code i
 
 - **`POST /`** — JSON-RPC 2.0 over HTTP. Requests are handled by go-ethereum's `rpc.Server` (v1.16.5), so framing, batch requests (a JSON array of requests), parameter decoding and the standard error codes are geth's own: `-32700` parse error, `-32600` invalid request, `-32601` `the method <name> does not exist/is not available`, `-32602` `invalid argument <i>: <reason>` for a parameter that fails to decode.
 - **`GET /health`** — JSON `{"status":"ok","head":<uint64>,"coverage_start":<uint64>,"empty":<bool>,"chain_id":<uint64>}`; `503` with `{"status":"error","error":"..."}` when the database does not answer — including when it does not answer within `rpc.query_timeout`, which bounds this read and the `eth_blockNumber` read like any `eth_getLogs` query — and `503` with `{"status":"maintenance",…}` while a backfill holds the warehouse (every read snapshot takes the maintenance lock shared; a backfill holds it exclusively, so reads refuse instead of seeing partitions mid-reload). `head` and `coverage_start` are the covered interval, `empty` is true before the first write or backfill `finish`.
-- No authentication, no TLS: private network only (see [constraints](constraints.md)).
+- No authentication, no TLS: private network only (see [AGENTS.md](../AGENTS.md)).
 - Timeouts: `server.read_timeout` 30 s, `server.write_timeout` 120 s, `rpc.query_timeout` 60 s per database query.
 
 ## 2. Methods
@@ -181,4 +181,4 @@ word and are not matched by this field.
 2. Copy parameter decoding and error strings from go-ethereum rather than paraphrasing them, and say in a comment which file they came from.
 3. Decide the out-of-scope behaviour explicitly: refuse with `ScopeError` rather than answer partially.
 4. Add the differential/integration test in `internal/rpcapi` beside the code (coverage is attributed per package).
-5. Update the methods table above, `README.md`, and `docs/architecture.md`; if the method touches the event set, update `docs/schema.md` and `internal/eventset` together.
+5. Update the methods table above and `README.md`; if the method touches the event set, update `internal/eventset` and `tools/export/warehouse_extract.sql` together.

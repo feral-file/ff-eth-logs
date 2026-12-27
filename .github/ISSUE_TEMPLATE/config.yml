@@ -2,11 +2,9 @@ blank_issues_enabled: false
 contact_links:
   - name: 📖 Documentation
     url: https://github.com/feral-file/ff-eth-logs/tree/main/docs
-    about: Check the documentation for more information
-  - name: 📝 Contributing Guide
-    url: https://github.com/feral-file/ff-eth-logs/blob/main/CONTRIBUTING.md
-    about: Learn how to contribute to this project
-  - name: 🚀 Development Guide
-    url: https://github.com/feral-file/ff-eth-logs/blob/main/DEVELOPMENT.md
-    about: Setup and development instructions
+    about: Check the API and operations documentation
+  - name: 📘 Repository Guide
+    url: https://github.com/feral-file/ff-eth-logs/blob/main/README.md
+    about: Quick start, configuration, and component overview
+
 
