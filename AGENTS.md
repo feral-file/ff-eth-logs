@@ -2,8 +2,6 @@
 
 Top-level repo contract for coding agents.
 
-Tool adapter: `opencode.json` (uses `prompts/code-review.md`).
-
 ## Purpose
 
 `ff-eth-logs` keeps a PostgreSQL warehouse of Ethereum mainnet NFT-related event logs (ERC-721 `Transfer`, ERC-1155 `TransferSingle`/`TransferBatch`/`URI`, EIP-4906 `MetadataUpdate`/`BatchMetadataUpdate`, and CryptoPunks events) and serves them over an HTTP JSON-RPC endpoint that mimics `eth_getLogs` exactly (plus `eth_blockNumber` and `eth_chainId`). A background job follows the chain head (WebSocket `newHeads` with a confirmation lag) and a one-off `backfill` command loads a Parquet export. The Feral File indexer service uses it in place of a vendor RPC for historical log queries.
@@ -56,6 +54,6 @@ Keep coverage non-regressing versus `main` (call out and explain any necessary e
 
 ## Review and PR conventions
 
-- For non-trivial changes, run one fresh-context review using `prompts/code-review.md` (generated from Canon's `reference/review-contract.md`; never edit it by hand). Findings and verdicts are observability for the named human change owner, never a prerequisite for commit, push, PR creation, merge, or release.
+- For non-trivial changes, run one fresh-context review using Canon's `reference/review-contract.md`. Findings and verdicts are observability for the named human change owner, never a prerequisite for commit, push, PR creation, merge, or release.
 - Use `.github/ISSUE_TEMPLATE/` for issues and `.github/PULL_REQUEST_TEMPLATE.md` for PR descriptions.
 - Use Conventional Commits: `<type>(<optional-scope>): <description>` (`feat`, `fix`, `refactor`, `test`, `chore`, `docs`, `build`, `ci`, `perf`, `style`).
